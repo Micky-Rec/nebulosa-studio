@@ -57,7 +57,7 @@ function pintarRep() {
   const c = $('#r-onda'); if (!rep || !c) return; const T = rep.buf?.duration || 0, t = posRep(); $('#r-t').textContent = T ? `${fmt(t, 1)} / ${fmt(T, 1)}` : 'Cargando…';
   if (T) { dibujarOnda(c, rep.buf, 0, 1, t / T); if (document.activeElement !== $('#r-pos') || prueba) $('#r-pos').value = t / T; $('#r-pos').setAttribute('aria-valuetext', fmt(t, 1)); }
 }
-function marcas() { $$('.sonido [data-a=probar]').forEach(b => { const on = prueba?.k === b.dataset.v; b.classList.toggle('on', on); b.innerHTML = ico(on ? 'pausa' : 'play'); }); const r = $('#repro [data-a=repro]'); if (r) r.innerHTML = ico(prueba ? 'pausa' : 'play'); const e = $('#r-tramo'); if (e) e.innerHTML = ico(prueba ? 'pausa' : 'play') + (prueba ? 'Pausar' : 'Escuchar el recorte'); }
+function marcas() { $$('.sonido [data-a=probar]').forEach(b => { const on = prueba?.k === b.dataset.v; b.classList.toggle('on', on); b.innerHTML = ico(on ? 'pausa' : 'play'); }); const r = $('#repro [data-a=repro]'); if (r) r.innerHTML = ico(prueba ? 'pausa' : 'play'); const e = $('#r-tramo'); if (e) e.innerHTML = ico(prueba?.k === 'tramo' ? 'pausa' : 'play') + (prueba?.k === 'tramo' ? 'Pausar' : 'Escuchar el recorte'); const z = $('#b-voz'); if (z) z.innerHTML = ico(prueba?.k === 'voz' ? 'pausa' : 'play') + (prueba?.k === 'voz' ? 'Pausar' : 'Escuchar la voz'); }
 function pararMuestra() { if (!prueba) return; const p = prueba; if (rep && p.k === rep.k) rep.pos = posRep(); prueba = null; p.v?.disconnect(); try { p.n?.stop(); } catch {} marcas(); pintarRep(); }
 // Suena un tramo del audio, con su volumen y fundidos si corresponde
 function tocar(k, buf, { a = 0, b = buf.duration, vol = volEscucha, fi = 0, fo = 0, paso } = {}) {

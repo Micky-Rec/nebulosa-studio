@@ -11,8 +11,12 @@ Descarga `nebulosa-studio.html` y ábrelo en Google Chrome. Incluye los sonidos 
 - Cargar, cortar y ordenar videos e imágenes en una línea de tiempo.
 - Cuatro formatos: documental (hasta 5 min), videoblog, exposición y videopoema (hasta 3 min).
 - Biblioteca de sonidos con buscador, categorías, vista previa, recorte, volumen y fundidos.
-- Biblioteca de fuentes con tamaño, color, negrita, cursiva, contorno y sombra.
-- Transiciones, textos animados, créditos y grabación de voz.
+- Biblioteca de fuentes con tamaño, color, negrita, cursiva, contorno, sombra y 13 diseños (neón, destellos, reflejo, dorado y otros).
+- Vista previa en movimiento de animaciones, diseños y transiciones antes de aplicarlos.
+- Transiciones con velocidad ajustable.
+- Cambio de voz: más aguda, más grave, robot, teléfono, eco o cueva.
+- Audios propios y grabación de voz.
+- Textos animados y créditos.
 - Guardado automático, copias del proyecto y descarga del video.
 
 ## Cómo está organizado
@@ -23,7 +27,9 @@ Descarga `nebulosa-studio.html` y ábrelo en Google Chrome. Incluye los sonidos 
 | `src/app.js` | Editor, línea de tiempo y proyectos |
 | `src/render.js` | Dibujo de cada cuadro, mezcla de sonido y exportación |
 | `src/biblioteca.js`, `src/catalogo.js`, `src/recorte.js`, `src/audio.js` | Sonidos |
-| `src/fuentes.js` | Fuentes y estilos de texto |
+| `src/fuentes.js`, `src/disenos.js` | Fuentes, estilos y diseños de texto |
+| `src/previa.js` | Vista previa de animaciones y transiciones |
+| `src/voz.js` | Cambio de voz |
 | `vendor/` | Sonidos, fuentes y la biblioteca Mediabunny |
 | `recursos/` | Origen y licencia de cada recurso |
 | `herramientas/` | Preparación de los sonidos |

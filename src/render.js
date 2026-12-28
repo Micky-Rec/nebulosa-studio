@@ -107,17 +107,25 @@ function dibujarTexto(g, x, t) {
     }
   }
   const X0 = izq ? cx - pad : cx - ancho / 2 - pad, bw = ancho + pad * 2, bh = alto + pad;
-  g.globalAlpha = a; if (bl > .3) g.filter = `blur(${bl.toFixed(1)}px)`;
+  g.globalAlpha = a; if (bl > .3) g.filter = `blur(${(bl * esc).toFixed(1)}px)`;
   g.translate(cx + dx, y + alto / 2 + dy); g.scale(k, k); g.translate(-cx, -(y + alto / 2));
   if (corte < 1) { g.beginPath(); g.rect(X0, y - pad, bw * corte, bh + pad); g.clip(); }
   if (x.fondo === 'caja') { g.fillStyle = claro(x.color) ? 'rgba(12,14,20,.72)' : 'rgba(255,255,255,.88)'; g.beginPath(); g.roundRect(X0, y - pad / 2, bw, bh, 10); g.fill(); }
-  let yy = y, vistas = 0, np = 0; const nPal = ls.reduce((n, l) => n + l.l.split(' ').length, 0), pD = Math.min(x.d * .7, nPal * .28);
-  ls.forEach((l, i) => {
-    g.font = fuenteDe(x, l.s); let lx = izq ? cx : cx - anchos[i] / 2; const ly = yy + l.s * .61; yy += l.s * 1.22;
-    if (x.ent === 'palabras') for (const pal of l.l.split(' ')) {
-      const q = lim((u - np++ / nPal * pD) / .35); g.globalAlpha = a * q; trazarTexto(g, x, pal, lx, ly + (1 - sale(q)) * 16, esc); lx += g.measureText(pal + ' ').width;
-    } else { trazarTexto(g, x, letras === Infinity ? l.l : l.l.slice(0, Math.max(0, letras - vistas)), lx, ly, esc); vistas += l.l.length; }
-  });
+  const nPal = ls.reduce((n, l) => n + l.l.split(' ').length, 0), pD = Math.min(x.d * .7, nPal * .28), caja = { x0: izq ? cx : cx - ancho / 2, w: ancho || 1, u, bl };
+  const escribir = f => { // recorre el texto visible en este instante
+    let yy = y, vistas = 0, np = 0;
+    ls.forEach((l, i) => {
+      g.font = fuenteDe(x, l.s); let lx = izq ? cx : cx - anchos[i] / 2; const ly = yy + l.s * .61; yy += l.s * 1.22;
+      if (x.ent === 'palabras') for (const pal of l.l.split(' ')) {
+        const q = lim((u - np++ / nPal * pD) / .35); g.globalAlpha = a * q; f(pal, lx, ly + (1 - sale(q)) * 16, l.s); lx += g.measureText(pal + ' ').width;
+      } else { f(letras === Infinity ? l.l : l.l.slice(0, Math.max(0, letras - vistas)), lx, ly, l.s); vistas += l.l.length; }
+    });
+    g.globalAlpha = a;
+  };
+  const dis = disDe(x), sF = ls[ls.length - 1].s;
+  if (dis === 'reflejo') dibujarReflejo(g, x, escribir, y + alto - sF * .16, Math.min(alto, ls[0].s * 1.3));
+  escribir((txt, X, Y, s) => trazarTexto(g, x, txt, X, Y, esc, { ...caja, s }));
+  if (dis === 'destellos') dibujarDestellos(g, x, esc, { ...caja, x0: caja.x0 - 10, w: caja.w + 20, y0: y, h: alto, s: ls[0].s });
   g.restore();
 }
 
@@ -196,7 +204,7 @@ async function mezclar(p, media, bufferDe) {
   const T = total(p), c = new OfflineAudioContext(2, Math.ceil(T * 48000), 48000), es = escenas(p), vs = voces(p, media);
   const lz = c.createDynamicsCompressor(); lz.threshold.value = -3; lz.ratio.value = 12; lz.knee.value = 3; lz.attack.value = .003; lz.connect(c.destination);
   for (const s of p.sonidos) if (s.ini < T) programar(c, lz, await bufferDe(s), { ini: s.ini, fin: Math.min(T, finSonido(p, s)), off: s.off, bucle: s.bucle, reg: regionDe(s), vol: t => volumenSonido(p, s, t, vs) }, 0, 0);
-  for (const e of es) { const m = media.get(e.c.media); if (!m?.audio || !e.c.vol) continue; const b = await audioDeVideo(m, e.c.in, e.c.out); if (b) programar(c, lz, b, { ini: e.ini, fin: e.fin, off: 0, bucle: false, vol: t => volumenEscena(es, e, t) }, 0, 0); }
+  for (const e of es) { const m = media.get(e.c.media); if (!m?.audio || !e.c.vol) continue; const b = await audioDeClip(m, e.c); if (b) programar(c, lz, b, { ini: e.ini, fin: e.fin, off: 0, bucle: false, vol: t => volumenEscena(es, e, t) }, 0, 0); }
   return c.startRendering();
 }
 async function exportar(p, media, bufferDe, imagenDe, { escala = 1, avance, parar }) {

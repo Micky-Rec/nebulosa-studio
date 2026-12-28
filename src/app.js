@@ -48,7 +48,7 @@ async function guardar() {
 addEventListener('visibilitychange', () => { if (document.hidden) guardar(); });
 
 // ---------- Estado ----------
-let P = null, media = new Map(), sel = null, pest = 'medios', sub = 'musica', pps = 40, hist = [], hi = -1;
+let P = null, media = new Map(), sel = null, pest = 'medios', sub = 'musica', parte = 'texto', pps = 40, hist = [], hi = -1;
 const estado = () => JSON.stringify({ ...P, fecha: 0 });
 function cambio(panel = true) { // cierra una acción: historial, guardado y dibujo
   const e = estado(); if (e !== hist[hi]) { hist = hist.slice(0, hi + 1); hist.push(e); if (hist.length > 80) hist.shift(); hi = hist.length - 1; guardarLuego(); }
@@ -73,12 +73,14 @@ function imagenDe(m) {
   return imgs.get(m.id);
 }
 const bufs = new Map();
-function bufferDe(s) {
+const bufferDe = s => conVoz(s) ? recordarVoz(`s|${s.lib || s.media}|${claveVoz(s)}`, async () => cambiarVoz(await bufferBase(s), s)) : bufferBase(s);
+function bufferBase(s) {
   if (s.lib) return sonidoBiblioteca(s.lib);
   if (!bufs.has(s.media)) { const m = media.get(s.media); bufs.set(s.media, m ? m.blob.arrayBuffer().then(b => new OfflineAudioContext(2, 1, 48000).decodeAudioData(b)) : Promise.reject(new Error('Falta un audio'))); }
   return bufs.get(s.media);
 }
 function soltarVideo(id) { const v = vids.get(id); if (v) { v.pause(); v.removeAttribute('src'); v.load(); vids.delete(id); } }
+const vozClip = new Set(); // escenas que suenan con la voz cambiada en vez de su audio original
 let listo = { p: 0, t: 0 }; // último cuadro completo: se mantiene mientras un video busca su posición, para no mostrar negro
 let pedido = false; const dibujarLuego = () => { if (!pedido && !andando) { pedido = true; requestAnimationFrame(() => { pedido = false; cuadro(); }); } };
 function cuadro() {
@@ -90,24 +92,27 @@ function cuadro() {
     cerca.add(e.c.id); let v = vids.get(e.c.id);
     if (!v) { v = document.createElement('video'); v.playsInline = true; v.preload = 'auto'; v.src = urlDe(m); v.onseeked = v.onloadeddata = dibujarLuego; vids.set(e.c.id, v); }
     const q = Math.min(e.c.in + Math.max(0, t - e.ini), e.c.out - .02);
-    if (andando && vivo) { v.muted = !!grab; v.volume = lim(volumenEscena(es, e, t)); if (v.paused) { if (Math.abs(v.currentTime - q) > .08) v.currentTime = q; v.play().catch(() => {}); } else if (Math.abs(v.currentTime - q) > .22 && !v.seeking) v.currentTime = q; }
+    if (andando && vivo) { v.muted = !!grab || vozClip.has(e.c.id); v.volume = lim(volumenEscena(es, e, t)); if (v.paused) { if (Math.abs(v.currentTime - q) > .08) v.currentTime = q; v.play().catch(() => {}); } else if (Math.abs(v.currentTime - q) > .22 && !v.seeking) v.currentTime = q; }
     else { if (!v.paused) v.pause(); if (Math.abs(v.currentTime - q) > .03 && !v.seeking) v.currentTime = q; }
     if (v.readyState >= 2) fu.set(e.c.id, { w: v.videoWidth, h: v.videoHeight, dibujar: (g, ...r) => g.drawImage(v, ...r) }); else if (vivo) falta = true;
   }
   for (const id of vids.keys()) if (!cerca.has(id)) soltarVideo(id);
   const ya = performance.now();
-  if (falta && listo.p === P.id && ya - listo.t < 1200) { if (!andando) setTimeout(dibujarLuego, 1250); } else { dibujar(g, P, t, fu); if (!falta) listo = { p: P.id, t: ya }; }
+  if (falta && listo.p === P.id && ya - listo.t < 1200) { if (!andando) setTimeout(dibujarLuego, 1250); } else { if (!pintarPrevia(t, fu)) dibujar(g, P, t, fu); if (!falta) listo = { p: P.id, t: ya }; }
   $('#cursor').style.transform = `translateX(${16 + cur * pps}px)`;
   const r = $('#reloj'), max = F_().max; r.textContent = `${fmt(cur, 1)} / ${fmt(T)} de ${fmt(max)}`; r.classList.toggle('pasado', T > max + .05);
 }
 function callar() { activos.forEach(s => { try { s.stop(); } catch {} s.disconnect(); }); activos = []; }
 async function reproducir() {
-  if (!P || (!total(P) && !grab)) return; const id = ++turno, a = audio(); if (cur >= total(P) - .05 && !grab) cur = 0; pararMuestra();
+  if (!P || (!total(P) && !grab)) return; const id = ++turno, a = audio(); detenerPrevia(false); if (cur >= total(P) - .05 && !grab) cur = 0; pararMuestra();
   const T = total(P), ss = P.sonidos.filter(s => s.ini < T && finSonido(P, s) > cur && !(grab && s.pista !== 'efecto'));
   $('#b-play').disabled = true;
-  const bs = await Promise.all(ss.map(s => bufferDe(s).catch(() => null))); $('#b-play').disabled = false; if (id !== turno) return;
+  const cv = grab ? [] : escenas(P).filter(e => conVoz(e.c) && e.c.vol && e.fin > cur && media.get(e.c.media)?.audio), lento = cv.length || ss.some(conVoz) ? setTimeout(() => id === turno && aviso('Preparando las voces…', 60000), 500) : 0;
+  const [bs, vz] = await Promise.all([Promise.all(ss.map(s => bufferDe(s).catch(() => null))), Promise.all(cv.map(e => audioDeClip(media.get(e.c.media), e.c).catch(() => null)))]); if (lento) { clearTimeout(lento); if ($('#aviso').textContent.startsWith('Preparando')) $('#aviso').classList.remove('on'); }
+  $('#b-play').disabled = false; if (id !== turno) return;
   const en = a.currentTime + .06, vs = voces(P, media); callar(); T0 = cur; C0 = en; andando = true;
   ss.forEach((s, i) => { const n = bs[i] && programar(a, salida, bs[i], { ini: s.ini, fin: Math.min(T, finSonido(P, s)), off: s.off, bucle: s.bucle, reg: regionDe(s), vol: t => volumenSonido(P, s, t, vs) }, T0, en); if (n) activos.push(n); });
+  vozClip.clear(); cv.forEach((e, i) => { const n = vz[i] && programar(a, salida, vz[i], { ini: e.ini, fin: e.fin, off: 0, bucle: false, vol: t => volumenEscena(escenas(P), e, t) }, T0, en); if (n) { activos.push(n); vozClip.add(e.c.id); } });
   botonPlay(); requestAnimationFrame(paso);
 }
 function paso() {
@@ -192,7 +197,8 @@ $('#tiempo').addEventListener('wheel', ev => { if (ev.ctrlKey) { ev.preventDefau
 function elegir(t, id, hoja = false) { sel = t ? { t, id } : null; if (hoja) document.body.classList.add('hoja'); pintar(true); }
 
 // ---------- Acciones ----------
-const clipNuevo = o => ({ id: nid(), in: 0, out: 5, vol: 1, ajuste: 'llenar', mov: '', filtro: '', tr: P.clips.length ? F_().tr : 'corte', trD: F_().trD, ...o });
+const velocidad = () => P.trD || F_().trD; // duración de las transiciones de este proyecto
+const clipNuevo = o => ({ id: nid(), in: 0, out: 5, vol: 1, ajuste: 'llenar', mov: '', filtro: '', tr: P.clips.length ? F_().tr : 'corte', trD: velocidad(), ...o });
 function agregarClip(m) {
   const v = m.tipo === 'video', mv = MOVIMIENTOS[1 + P.clips.length % 4][0];
   P.clips.push(clipNuevo({ media: m.id, out: v ? m.dur : 5, mov: v ? '' : mv, ajuste: !v && m.h > m.w ? 'completa' : 'llenar' }));
@@ -213,7 +219,7 @@ async function leerMedio(file) {
     const b = await createImageBitmap(file), k = Math.min(1, 1920 / Math.max(b.width, b.height)); m.tipo = 'imagen'; m.w = Math.round(b.width * k); m.h = Math.round(b.height * k); m.mini = reducir(b, b.width, b.height);
     if (k < 1 || tp === 'image/svg+xml') { const c = new OffscreenCanvas(m.w, m.h); c.getContext('2d').drawImage(b, 0, 0, m.w, m.h); m.blob = await c.convertToBlob({ type: 'image/webp', quality: .9 }); } return m;
   }
-  if (tp.startsWith('audio/') || ['mp3', 'wav', 'm4a', 'ogg', 'opus'].includes(ext)) { m.tipo = 'audio'; m.audio = true; const b = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await file.arrayBuffer()); bufs.set(m.id, Promise.resolve(b)); m.dur = b.duration; return m; }
+  if (tp.startsWith('audio/') || ['mp3', 'wav', 'm4a', 'ogg', 'opus', 'aac', 'flac'].includes(ext)) { m.tipo = 'audio'; m.audio = true; const b = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await file.arrayBuffer()); bufs.set(m.id, Promise.resolve(b)); m.dur = b.duration; return m; }
   m.tipo = 'video'; const v = document.createElement('video'), u = URL.createObjectURL(file); v.muted = true; v.preload = 'auto'; v.src = u;
   try {
     await new Promise((s, n) => { v.onloadeddata = s; v.onerror = n; setTimeout(n, 20000); });
@@ -235,7 +241,7 @@ async function importar(files) {
     try { const m = await leerMedio(f); if (!P || P.id !== pid) return; await registrar(m); if (m.tipo === 'audio') { agregarSonido({ media: m.id, nombre: m.nombre, pista: m.dur > 20 ? 'musica' : 'efecto' }, { duration: m.dur }); } else agregarClip(m); n++; }
     catch { malos.push(f.name); }
   }
-  if (n) cambio(); aviso(malos.length ? `Chrome no pudo leer: ${malos.join(', ')}. Prueba con MP4, JPG, PNG o MP3.` : n === 1 ? 'Archivo agregado al final.' : `${n} archivos agregados.`, malos.length ? 9000 : 3000);
+  if (n) { if (!sel && pest === 'sonido' && files.every(f => !/^(video|image)/.test(f.type))) sub = 'propio'; cambio(); } aviso(malos.length ? `Chrome no pudo leer: ${malos.join(', ')}. Prueba con MP4, JPG, PNG o MP3.` : n === 1 ? 'Archivo agregado al final.' : `${n} archivos agregados.`, malos.length ? 9000 : 3000);
 }
 function dividir() {
   let x = item(), t = sel?.t; if (!x) { const e = escenas(P).find(e => cur > e.ini + .2 && cur < e.fin - .2); if (!e) return aviso('Pon el cursor sobre una escena para dividirla.'); x = e.c; t = 'clip'; }
@@ -269,7 +275,9 @@ const cSel = (k, n, l, x) => `<label class="campo">${n}<select id="c-${k}" data-
 const cRan = (k, n, x, a, b, p, u) => `<label class="campo"><span>${n}<output>${valor(x[k], u)}</output></span><input id="c-${k}" type="range" data-k="${k}" data-u="${u}" min="${a}" max="${b}" step="${p}" value="${x[k]}"></label>`;
 const cNum = (k, n, v) => `<label class="campo">${n}<input id="c-${k}" type="number" data-k="${k}" min="0" step="0.1" value="${+v.toFixed(2)}"></label>`;
 const cChk = (k, n, v) => `<label class="chk"><input id="c-${k}" type="checkbox" data-k="${k}"${v ? ' checked' : ''}>${n}</label>`;
-const valor = (v, u) => u === 'px' ? String(+v).replace('.', ',') + ' px' : u === '%' ? Math.round(v * 100) + ' %' : (+v).toFixed(1).replace('.', ',') + ' s';
+const VELOCIDADES = [['0.3', 'Muy rápida'], ['0.6', 'Rápida'], ['1', 'Normal'], ['1.8', 'Lenta'], ['3', 'Muy lenta']];
+const cVel = v => `<div class="grupo"><h3>Velocidad</h3><div class="chips">${botones(VELOCIDADES, String(v), 'vel')}</div>${cRan('trD', 'Duración exacta', { trD: v }, .1, 5, .1, 's')}</div>`;
+const valor = (v, u) => u === 't' ? (v > 0 ? '+' : '') + v : u === 'px' ? String(+v).replace('.', ',') + ' px' : u === '%' ? Math.round(v * 100) + ' %' : (+v).toFixed(1).replace('.', ',') + ' s';
 const botones = (l, v, a) => l.map(([k, n]) => `<button data-a="${a}" data-v="${k}" aria-pressed="${k === v}">${n}</button>`).join('');
 const cabeza = n => `<div class="fila" style="justify-content:space-between"><h2>${n}</h2><button class="b" data-a="cerrar">Listo</button></div>`;
 function inspector() {
@@ -281,20 +289,23 @@ function inspector() {
       (v ? `<div class="dos">${cNum('in', 'Empieza en (s)', x.in)}${cNum('out', 'Termina en (s)', x.out)}</div>` : cNum('dur', 'Duración (s)', x.out - x.in)) +
       (x.color ? `<label class="campo">Color de fondo<input id="c-color" type="color" data-k="color" value="${x.color}"></label>` : cSel('filtro', 'Filtro', FILTROS, x) + cSel('ajuste', 'Encuadre', [['llenar', 'Llenar la pantalla'], ['completa', 'Mostrar completa']], x) + (x.ajuste === 'llenar' ? cSel('mov', 'Movimiento', MOVIMIENTOS, x) : '')) +
       (m?.audio ? cRan('vol', 'Volumen del video', x, 0, 1, .05, '%') : '') +
-      (i ? `<div class="grupo"><h3>Transición al entrar</h3><div class="tr">${botones(TRANSICIONES, x.tr, 'tr')}</div></div>` + (x.tr !== 'corte' ? cRan('trD', 'Duración de la transición', x, .2, 3, .1, 's') : '') : '');
+      (i ? `<div class="grupo"><h3>Transición al entrar</h3><div class="tr">${botones(TRANSICIONES, x.tr, 'tr')}</div></div>` + (x.tr !== 'corte' ? cVel(x.trD) + notaVel(x) + `<button class="b" data-a="verTr">${ico('play')}Ver la transición</button>` : '') : '') +
+      (m?.audio ? controlesVoz(x) : '');
   }
-  if (sel.t === 'texto') return cabeza((TIPOS[x.tipo] || ['Texto'])[0]) + `<label class="campo">Texto<textarea id="c-txt" data-k="txt" maxlength="1500">${esc(x.txt)}</textarea></label>` +
-    `<div class="dos">${cNum('ini', 'Aparece en (s)', x.ini)}${cNum('d', 'Duración (s)', x.d)}</div>` + cSel('ent', 'Animación de entrada', ENTRADAS, x) +
-    (x.ent !== 'rodar' ? cSel('sal', 'Animación de salida', SALIDAS, x) + cRan('eD', 'Duración de la animación', x, .1, 3, .1, 's') : '') +
-    `<div class="dos">${cSel('pos', 'Altura', [['arriba', 'Arriba'], ['centro', 'Centro'], ['abajo', 'Abajo']], x)}${cSel('lado', 'Alineación', [['centro', 'Centro'], ['izquierda', 'Izquierda']], x)}</div>` +
-    controlesTexto(x);
+  if (sel.t === 'texto') return cabeza((TIPOS[x.tipo] || ['Texto'])[0]) + `<div class="seg">${botones([['texto', 'Texto'], ['estilo', 'Estilo'], ['animacion', 'Animación']], parte, 'parte')}</div>` + (
+    parte === 'estilo' ? controlesTexto(x) :
+    parte === 'animacion' ? `<div class="grupo"><h3>Entrada</h3><div class="tr">${botones(ENTRADAS, x.ent, 'ent')}</div><button class="b" data-a="verEnt">${ico('play')}Ver la entrada</button></div>` +
+      (x.ent !== 'rodar' ? `<div class="grupo"><h3>Salida</h3><div class="tr">${botones(SALIDAS, x.sal, 'sal')}</div><button class="b" data-a="verSal">${ico('play')}Ver la salida</button></div>` + cRan('eD', 'Duración de la animación', x, .1, 3, .1, 's') : '') :
+    `<label class="campo">Texto<textarea id="c-txt" data-k="txt" maxlength="1500">${esc(x.txt)}</textarea></label><div class="dos">${cNum('ini', 'Aparece en (s)', x.ini)}${cNum('d', 'Duración (s)', x.d)}</div>` +
+      `<div class="dos">${cSel('pos', 'Altura', [['arriba', 'Arriba'], ['centro', 'Centro'], ['abajo', 'Abajo']], x)}${cSel('lado', 'Alineación', [['centro', 'Centro'], ['izquierda', 'Izquierda']], x)}</div>`);
   return cabeza(esc(x.nombre)) + cRan('vol', 'Volumen', x, 0, 1, .05, '%') + cRan('fi', 'Entrada suave', x, 0, 5, .1, 's') + cRan('fo', 'Salida suave', x, 0, 8, .1, 's') + recorteHTML(x) +
-    `<div class="dos">${cNum('ini', 'Empieza en (s)', x.ini)}${cNum('d', 'Duración (s)', finSonido(P, x) - x.ini)}</div>` + cChk('bucle', 'Repetir hasta completar la duración', x.bucle) + cChk('hasta', 'Que dure hasta el final del video', x.hasta) + cSel('pista', 'Tipo de sonido', [['musica', 'Música'], ['voz', 'Voz'], ['efecto', 'Efecto']], x);
+    `<div class="dos">${cNum('ini', 'Empieza en (s)', x.ini)}${cNum('d', 'Duración (s)', finSonido(P, x) - x.ini)}</div>` + cChk('bucle', 'Repetir hasta completar la duración', x.bucle) + cChk('hasta', 'Que dure hasta el final del video', x.hasta) + cSel('pista', 'Tipo de sonido', [['musica', 'Música'], ['voz', 'Voz'], ['efecto', 'Efecto']], x) + (x.media ? controlesVoz(x) : '');
 }
+function notaVel(x) { const e = escenas(P).find(q => q.c === x); return e.ov < x.trD - .05 ? `<p class="nota">Una de las escenas es corta, así que durará ${valor(e.ov, 's')}.</p>` : ''; }
 const PANEL = {
   medios() {
     const l = [...media.values()].filter(m => m.tipo !== 'audio');
-    return `<h2>Videos e imágenes</h2><button class="b primario" data-a="cargar">${ico('subir')}Cargar archivos</button><p class="nota">También puedes arrastrarlos hasta aquí. Van quedando al final del video.</p>` +
+    return `<h2>Videos e imágenes</h2><button class="b primario" data-a="cargar">${ico('subir')}Cargar archivos</button><p class="nota">También puedes arrastrarlos hasta aquí. Van quedando al final del video. Los audios se suman a la línea de tiempo.</p>` +
       l.map(m => `<div class="medio"><i style="background-image:url(${m.mini})"></i><div><b title="${esc(m.nombre)}">${esc(m.nombre)}</b><small>${m.tipo === 'video' ? fmt(m.dur) : 'Imagen'}</small></div><button class="b" data-a="usar" data-v="${m.id}">Agregar</button><button class="b ico" data-a="quitar" data-v="${m.id}" aria-label="Quitar ${esc(m.nombre)}">${ico('borrar')}</button></div>`).join('') +
       `<button class="op" data-a="fondo"><span><b>Fondo de color</b><small>Una escena lisa para poner textos</small></span>${ico('mas')}</button><p class="nota"><b>${F_().n}:</b> ${F_().consejo}</p>`;
   },
@@ -302,16 +313,17 @@ const PANEL = {
     <div class="grupo"><h3>Varias líneas a la vez</h3><p class="nota">Pega un poema o lo que se dice en el video. Cada línea aparecerá después de la anterior.</p><label class="campo">Una línea por texto<textarea id="varias"></textarea></label><div class="dos"><button class="b" data-a="varias" data-v="verso">Como versos</button><button class="b" data-a="varias" data-v="subtitulo">Subtítulos</button></div></div>`,
   sonido() {
     let h = `<h2>Sonido</h2><div class="seg">${botones([['musica', 'Música'], ['efectos', 'Efectos'], ['propio', 'Mi audio']], sub, 'sub')}</div>`;
-    if (sub === 'propio') return h + `<button class="b primario" data-a="cargarAudio">${ico('subir')}Cargar música o audio</button><button class="b ${grab ? 'rojo' : ''}" data-a="grabar">${ico('mic')}${grab ? 'Detener la grabación' : 'Grabar mi voz'}</button><p class="nota">${grab ? 'Grabando. Mira el video y narra.' : 'La voz se graba desde el cursor rosado. Usa audífonos si puedes.'}</p>` +
+    if (sub === 'propio') return h + `<button class="b primario" data-a="cargarAudio">${ico('subir')}Subir mi propio audio</button><p class="nota">MP3, WAV, M4A u OGG. También sirven los audios de WhatsApp.</p><button class="b ${grab ? 'rojo' : ''}" data-a="grabar">${ico('mic')}${grab ? 'Detener la grabación' : 'Grabar mi voz'}</button><p class="nota">${grab ? 'Grabando. Mira el video y narra.' : 'La voz se graba desde el cursor rosado. Usa audífonos si puedes.'}</p>` +
       [...media.values()].filter(m => m.tipo === 'audio').map(m => filaSonido({ n: m.nombre, e: fmt(m.dur) }, 'm:' + m.id)).join('') + `<p class="nota">Si usas música de otras personas, revisa que su licencia lo permita y nómbrala en los créditos.</p>` + cChk('baja', 'Bajar la música cuando alguien habla', P.baja) + repHTML();
-    return h + panelBiblioteca() + repHTML();
+    return h + `<button class="b linea" data-a="cargarAudio">${ico('subir')}Subir mi propio audio</button>` + panelBiblioteca() + repHTML();
   },
-  transiciones: () => `<h2>Transiciones</h2><p class="nota">Elige una para todas las escenas. Para cambiar solo una, tócala en la línea de tiempo.</p><div class="tr">${botones(TRANSICIONES, '', 'todas')}</div>${cChk('abre', 'Comenzar desde negro', P.abre)}${cChk('cierra', 'Terminar en negro', P.cierra)}`,
+  transiciones: () => `<h2>Transiciones</h2><p class="nota">Elige una para todas las escenas. Para cambiar solo una, tócala en la línea de tiempo.</p>${P.clips.length < 2 ? '<p class="nota">Agrega al menos dos escenas para verlas en movimiento.</p>' : ''}<div class="tr">${botones(TRANSICIONES, iguales('tr'), 'todas')}</div>${cVel(velocidad())}${cChk('abre', 'Comenzar desde negro', P.abre)}${cChk('cierra', 'Terminar en negro', P.cierra)}`,
 };
+const iguales = k => { const l = P.clips.slice(1).map(c => c[k]); return l.length && l.every(v => v === l[0]) ? l[0] : null; };
 let firma = '';
 function pintarPanel() {
-  const p = $('#panel'), k = sel ? sel.id : pest + sub, arriba = k === firma ? p.scrollTop : 0, act = p.contains(document.activeElement) && document.activeElement, foco = act && (act.id ? '#' + act.id : act.dataset.a ? `[data-a="${act.dataset.a}"][data-v="${CSS.escape(act.dataset.v || '')}"]` : act.dataset.asa ? `[data-asa=${act.dataset.asa}]` : ''), borr = $('#varias')?.value; firma = k; pararMuestra();
-  p.innerHTML = sel ? inspector() : PANEL[pest](); p.scrollTop = arriba; if (borr && $('#varias')) $('#varias').value = borr; if (foco) p.querySelector(foco)?.focus({ preventScroll: true }); pintarRep(); vestirRecorte();
+  const p = $('#panel'), k = sel ? sel.id + (sel.t === 'texto' ? parte : '') : pest + sub, arriba = k === firma ? p.scrollTop : 0, act = p.contains(document.activeElement) && document.activeElement, foco = act && (act.id ? '#' + act.id : act.dataset.a ? `[data-a="${act.dataset.a}"][data-v="${CSS.escape(act.dataset.v || '')}"]` : act.dataset.asa ? `[data-asa=${act.dataset.asa}]` : ''), borr = $('#varias')?.value; firma = k; pararMuestra(); previa = null;
+  p.innerHTML = sel ? inspector() : PANEL[pest](); p.scrollTop = arriba; if (borr && $('#varias')) $('#varias').value = borr; if (foco) p.querySelector(foco)?.focus({ preventScroll: true }); pintarRep(); vestirRecorte(); vestirDisenos();
   $$('#tabs button').forEach(b => b.setAttribute('aria-selected', !sel && b.dataset.p === pest));
 }
 function pintar(panel) {
@@ -330,13 +342,13 @@ $('#panel').addEventListener('input', ev => {
   else if (k === 'tam') { if (v === 'medida') x.px = tamPx(x); else { x.tam = v; delete x.px; } }
   else {
     if (k === 'hasta') { if (!v) x.d = finSonido(P, x) - x.ini; else if (x.total - x.off < total(P) - x.ini) alternarBucle(x, true); }
-    x[k] = v;
+    x[k] = v; if (k === 'trD' && !sel) P.clips.forEach(c => c.trD = v);
   }
   if (c.type === 'range') c.parentNode.querySelector('output').textContent = valor(v, c.dataset.u);
   if (['ent', 'sal', 'eD'].includes(k) && !andando) { cur = x.ini + Math.min(x.d / 2, x.ent === 'rodar' ? x.d / 2 : x.eD + .1); } else if (sel?.t === 'texto' && !['ini', 'd'].includes(k)) verTexto(x); if (sel?.t === 'sonido') pintarTramo();
   pintarTiempo(); dibujarLuego();
 });
-$('#panel').addEventListener('change', ev => { if (ev.target.dataset.k) cambio(ev.target.dataset.k !== 'txt'); });
+$('#panel').addEventListener('change', ev => { const k = ev.target.dataset.k; if (!k) return; cambio(k !== 'txt'); if (k === 'eD') verEntrada(); if (k === 'dI' || k === 'dC') verDiseno(); if (k === 'trD') verTransicion(sel ? P.clips.indexOf(item()) : cercana()); if (k === 'vT') oirVoz(); });
 
 const verTexto = x => { if (!andando && (cur < x.ini || cur >= x.ini + x.d)) cur = x.ini + x.d / 2; }; // los cambios de estilo se ven al instante
 const ACC = {
@@ -345,12 +357,16 @@ const ACC = {
   cargar: () => $('#f-medios').click(), cargarAudio: () => $('#f-audio').click(), usar(v) { agregarClip(media.get(v)); cambio(); },
   async quitar(v) { if (P.clips.some(c => c.media === v)) return aviso('Ese archivo está en uso. Elimina antes sus escenas.'); media.delete(v); if (bd) await escribir('medios', s => s.delete(P.id + '/' + v)).catch(() => {}); hist = [estado()]; hi = 0; pintar(true); },
   fondo() { const c = clipNuevo({ color: '#5f258e' }); P.clips.push(c); sel = { t: 'clip', id: c.id }; cambio(); ir(escenas(P).at(-1).ini + 1); },
-  texto(v) { const x = agregarTexto(v); sel = { t: 'texto', id: x.id }; cur = Math.min(x.ini + Math.min(x.d / 2, 2), Math.max(x.ini, total(P) - .05)); cambio(); const c = $('#c-txt'); if (c && matchMedia('(pointer:fine)').matches) { c.focus(); c.select(); } },
+  texto(v) { const x = agregarTexto(v); sel = { t: 'texto', id: x.id }; parte = 'texto'; cur = Math.min(x.ini + Math.min(x.d / 2, 2), Math.max(x.ini, total(P) - .05)); cambio(); const c = $('#c-txt'); if (c && matchMedia('(pointer:fine)').matches) { c.focus(); c.select(); } },
   varias(v) { const l = $('#varias').value.split('\n').map(s => s.trim()).filter(Boolean); if (!l.length) return aviso('Escribe o pega primero las líneas.'); const T = total(P) - cur, d = P.clips.length && T > l.length ? Math.min(6, T / l.length) : 4; l.forEach((s, i) => agregarTexto(v, s, cur + i * d, d)); $('#varias').value = ''; cambio(); aviso(`${l.length} textos agregados. Ajusta sus tiempos en la línea lila.`); },
   sub(v) { sub = v; cat = ''; pintarPanel(); }, probar(v) { probar(v.startsWith('m:') ? { media: v.slice(2) } : { lib: v }); },
   repro: () => rep && ACC.probar(rep.k), tramo: () => oirTramo(), entero() { const x = item(); ponTramo(x, 0, x.total); cambio(); }, licencias: () => mostrar(LICENCIAS()),
   cat(v) { cat = v; $$('.chips button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); $('#lista-s').innerHTML = listaSonidos(); },
   fuente(v) { const x = item(); x.fuente = v; verTexto(x); cambio(); },
+  parte(v) { parte = v; pintarPanel(); }, dis(v) { const x = item(); x.dis = v; delete x.dC; delete x.dI; verTexto(x); cambio(); verDiseno(); },
+  ent(v) { const x = item(); x.ent = v; verTexto(x); cambio(); verEntrada(); }, sal(v) { const x = item(); x.sal = v; verTexto(x); cambio(); verSalida(); }, verEnt: () => verEntrada(), verSal: () => verSalida(), verTr: () => verTransicion(P.clips.indexOf(item())),
+  vel(v) { const x = item(); if (x) x.trD = +v; else { P.trD = +v; P.clips.forEach(c => c.trD = +v); } cambio(); verTransicion(x ? P.clips.indexOf(x) : cercana()); },
+  voz(v) { const x = item(); x.voz = v; x.vT = VOCES.find(q => q[0] === v)[2]; cambio(); oirVoz(); }, oirVoz: () => oirVoz(),
   alterna(v) { const x = item(); x[v] = !(v === 'negrita' ? esNegrita : esCursiva)(x); verTexto(x); cambio(); },
   async sonar(v, b) {
     pararMuestra(); b.disabled = true; try {
@@ -359,8 +375,8 @@ const ACC = {
       cambio(); aviso('Sonido agregado. Tócalo en la línea de tiempo para recortarlo.', 3000);
     } catch { aviso('No se pudo leer ese sonido.'); } finally { b.disabled = false; }
   },
-  tr(v) { const x = item(); x.tr = v; if (v !== 'corte') { const e = escenas(P).find(e => e.c === x); if (!andando) cur = e.ini + e.ov / 2; } cambio(); },
-  todas(v) { P.clips.forEach((c, i) => { if (i) { c.tr = v; c.trD = F_().trD; } }); cambio(); aviso('Transición aplicada a todas las escenas.', 2500); },
+  tr(v) { const x = item(); x.tr = v; if (v !== 'corte') { const e = escenas(P).find(e => e.c === x); if (!andando) cur = e.ini + e.ov / 2; } cambio(); verTransicion(P.clips.indexOf(x)); },
+  todas(v) { P.clips.forEach((c, i) => { if (i) { c.tr = v; c.trD = velocidad(); } }); cambio(); verTransicion(cercana()); aviso('Transición aplicada a todas las escenas.', 2500); },
   color(v) { const x = item(); x.color = v; if (sel.t === 'texto') verTexto(x); cambio(); }, antes: () => mover(-1), despues: () => mover(1),
 };
 function mover(d) { const x = item(), i = P.clips.indexOf(x); P.clips.splice(i, 1); P.clips.splice(i + d, 0, x); cambio(); }
@@ -384,7 +400,7 @@ addEventListener('keyup', ev => { if (ev.key === ' ' && ev.target.closest?.('#tr
 // ---------- Proyectos ----------
 const nuevo = (formato, nombre) => ({ v: 1, id: nid(), nombre: nombre || FORMATOS[formato].n + ' sin título', formato, etapa: 'Guion', notas: '', clips: [], textos: [], sonidos: [], baja: true, abre: false, cierra: formato !== 'videoblog', fecha: Date.now() });
 function entrar(p, ms) {
-  P = p; media = new Map(ms.map(m => [m.id, m])); sel = null; pest = 'medios'; sub = 'musica'; cur = 0; hist = [estado()]; hi = 0; avisoEspacio = false; rep = null; busca = cat = ''; imgs.clear(); bufs.clear();
+  P = p; media = new Map(ms.map(m => [m.id, m])); sel = null; pest = 'medios'; sub = 'musica'; cur = 0; hist = [estado()]; hi = 0; avisoEspacio = false; rep = null; busca = cat = ''; imgs.clear(); bufs.clear(); cacheVoz.clear(); previa = null;
   $('#inicio').hidden = true; $('#editor').hidden = false; $('#nombre').value = P.nombre; $('#formato').value = P.formato; $('#guardado').textContent = bd ? '' : 'Aquí no se guarda solo. Usa "Guardar copia".';
   const T = total(P); pps = T ? lim(($('#tiempo').clientWidth - 60) / T, 8, 60) : 40; $('#zoom').value = pps; $('#tiempo').scrollLeft = 0; botonPlay(); pintar(true); navigator.storage?.persist?.().catch(() => {});
 }
@@ -463,8 +479,10 @@ async function desempaquetar(f) {
   for (const l of [p.clips, p.textos, p.sonidos]) for (const x of l) for (const k of ['in', 'out', 'ini', 'd', 'off', 'total', 'vol', 'fi', 'fo', 'eD', 'trD']) if (k in x) x[k] = +x[k] || 0;
   for (const x of p.textos) { // estilos de letra
     if (!TIPOGRAFIAS.some(t => t.f === x.fuente)) x.fuente = 'Archivo'; for (const k of ['cC', 'sC']) if (k in x) x[k] = color(x[k]); for (const k of ['negrita', 'cursiva', 'som']) if (k in x) x[k] = x[k] === true;
+    if (x.dis && !Object.hasOwn(DISENOS, x.dis)) x.dis = ''; if (x.dC != null) x.dC = color(x.dC); if ('dI' in x) x.dI = lim(+x.dI || 0);
     for (const [k, a, b] of [['px', 20, 220], ['cG', 0, 16], ['sB', 0, 40], ['sD', 0, 30]]) if (k in x) x[k] = lim(+x[k] || 0, a, b);
   }
+  if ('trD' in p) p.trD = lim(+p.trD || 1, .1, 5); for (const x of [...p.clips, ...p.sonidos]) { if (x.voz && !VOCES.some(v => v[0] === x.voz)) x.voz = ''; if ('vT' in x) x.vT = lim(Math.round(+x.vT || 0), -12, 12); }
   for (const x of p.sonidos) if ('ri' in x || 'rf' in x) { x.ri = lim(+x.ri || 0, 0, x.total); x.rf = lim(+x.rf || 0, 0, x.total); if (!(x.rf - x.ri > .01)) { delete x.ri; delete x.rf; } }
   return [p, m.map(({ peso, mime, ...x }) => { const blob = f.slice(o, o + peso, mime); o += peso; return { ...x, blob }; })];
 }

@@ -17,21 +17,22 @@ const TAM = { chico: 34, mediano: 52, grande: 82, enorme: 124 };
 const ESTILO = { cG: 0, cC: '#170b25', som: false, sC: '#000000', sB: 10, sD: 6 }; // contorno y sombra
 const tamPx = x => x.px || TAM[x.tam] || 52;
 // Escribe un trozo de texto con su sombra y su contorno. esc: escala del video exportado.
-function trazarTexto(g, x, txt, X, Y, esc) {
+function trazarBase(g, x, txt, X, Y, esc, relleno, hueco) { // relleno: degradado en vez del color. hueco: solo la línea, con ese grosor
   const q = { ...ESTILO, ...x }, sombra = () => {
     if (q.som) { g.shadowColor = q.sC; g.shadowBlur = q.sB * esc; g.shadowOffsetX = g.shadowOffsetY = q.sD * .7 * esc; }
     else if (x.fondo === 'sombra') { g.shadowColor = claro(x.color) ? 'rgba(0,0,0,.75)' : 'rgba(255,255,255,.75)'; g.shadowBlur = 16 * esc; g.shadowOffsetX = 0; g.shadowOffsetY = 2 * esc; }
   };
   sombra();
+  if (hueco) { g.lineJoin = 'round'; g.lineWidth = hueco; g.strokeStyle = x.color; g.strokeText(txt, X, Y); return; }
   if (q.cG > 0) { g.lineJoin = 'round'; g.lineWidth = q.cG * 2; g.strokeStyle = q.cC; g.strokeText(txt, X, Y); g.shadowColor = 'transparent'; }
-  g.fillStyle = x.color; g.fillText(txt, X, Y);
+  g.fillStyle = relleno || x.color; g.fillText(txt, X, Y);
 }
 
 const cColor = (k, n, v) => `<label class="campo">${n}<input id="c-${k}" type="color" data-k="${k}" value="${v}"></label>`;
 function controlesTexto(x) {
   const t = letraDe(x), q = { ...ESTILO, ...x, px: tamPx(x) }, tog = (k, n, si, v, est) => `<button class="b" data-a="alterna" data-v="${k}" aria-pressed="${v}" style="${est}"${si ? '' : ` disabled title="${t.f} no tiene ${n.toLowerCase()}"`}>${n}</button>`;
   return `<div class="grupo"><h3>Tipografía</h3><div class="letras" role="group" aria-label="Tipografía" tabindex="-1">${TIPOGRAFIAS.map(l => `<button data-a="fuente" data-v="${l.f}" aria-pressed="${l === t}"><b style="font-family:'${l.f}';font-weight:${l.fuerte ? 700 : 400}">${l.f}</b><small>${l.n}</small></button>`).join('')}</div>
-    <div class="dos">${tog('negrita', 'Negrita', t.b, esNegrita(x), 'font-weight:700')}${tog('cursiva', 'Cursiva', t.i, esCursiva(x), 'font-style:italic')}</div></div>` +
+    <div class="dos">${tog('negrita', 'Negrita', t.b, esNegrita(x), 'font-weight:700')}${tog('cursiva', 'Cursiva', t.i, esCursiva(x), 'font-style:italic')}</div></div>` + controlesDiseno(x) +
     cSel('tam', 'Tamaño', [['chico', 'Chico'], ['mediano', 'Mediano'], ['grande', 'Grande'], ['enorme', 'Enorme'], ['medida', 'A medida']], { tam: x.px ? 'medida' : x.tam }) + cRan('px', 'Tamaño exacto', q, 20, 220, 1, 'px') +
     `<div class="dos">${cColor('color', 'Color', x.color)}${cSel('fondo', 'Fondo', [['nada', 'Sin fondo'], ['sombra', 'Sombra suave'], ['caja', 'Caja']], x)}</div>` +
     `<div class="muestras">${['#ffffff', '#170b25', '#d6aaff', '#ffc09b', '#7fdcf0', '#9ce0c3'].map(c => `<button data-a="color" data-v="${c}" style="background:${c}" aria-label="Usar color ${c}"></button>`).join('')}</div>` +
