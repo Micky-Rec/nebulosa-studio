@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<title>Nebulosa Studio</title>
+<meta name="claude:search" content="Editor de video en español para estudiantes, hecho para Google Chrome. Se cargan videos e imágenes, se cortan y ordenan en una línea de tiempo, se agregan textos animados, transiciones, música y efectos, y se descarga el resultado. Ofrece cuatro formatos: documental, videoblog, exposición y videopoema. Todo se procesa en el equipo.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0b0911">
+<meta name="color-scheme" content="dark">
+<style>/*CSS*/</style>
+</head>
+<body>
+<div id="inicio">
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+  <header class="barra"><div class="ancho">
+    <span class="marca"><span class="sello" data-i="orbita"></span><span>Nebulosa<em>studio</em></span></span>
+    <nav aria-label="Navegación principal"><a href="#mis-proyectos" aria-current="location">Proyectos</a><button data-v="plantillas">Plantillas</button><button data-v="guia">Guía</button></nav>
+    <button class="b linea" data-v="nuevo" aria-label="Nuevo proyecto"><span data-i="mas"></span><span>Nuevo<span class="pc"> proyecto</span></span></button>
+  </div></header>
+  <main id="contenido" tabindex="-1">
+    <section class="hero" aria-labelledby="t-hero">
+      <div class="nebula" id="nebula" aria-hidden="true"></div>
+      <div class="centro">
+        <div class="chapa" id="chapa">ESTUDIO DE VIDEO</div>
+        <h1 id="t-hero">Dale vida a <em>tus ideas.</em></h1>
+        <p>Del primer guion al último corte. Tu espacio para<br class="pc"> crear videos y aprender haciendo.</p>
+        <div class="fila"><button class="b primario" data-v="nuevo"><span data-i="mas"></span>Crear proyecto<span class="pc" data-i="salir"></span></button><button class="b" data-v="plantillas"><span data-i="plantilla"></span>Ver plantillas</button></div>
+      </div>
+      <a class="bajar" href="#mis-proyectos" aria-label="Bajar a tus proyectos" data-i="abajo"></a>
+    </section>
+    <section class="ancho espacio" id="mis-proyectos" aria-labelledby="t-proy">
+      <div class="titular"><div><div class="ceja"><span data-i="medios"></span>TU ESPACIO DE TRABAJO</div><h2 id="t-proy">Tus <em>proyectos</em></h2><p>Retoma una historia en curso o empieza una nueva.</p></div>
+        <div class="fila"><button id="b-muestra" class="b linea"><span data-i="muestra"></span>Ver una muestra</button><button id="b-abrir" class="b linea"><span data-i="carpeta"></span>Abrir una copia</button><span id="cuenta" class="cuenta" aria-live="polite"></span></div></div>
+      <div id="proyectos" class="rejilla"></div>
+    </section>
+    <section class="ancho espacio" id="ejemplos" aria-labelledby="t-ej">
+      <div class="titular"><div><h2 id="t-ej">Videos de <em>ejemplo</em></h2><p>Trabajos de otros cursos, elegidos por tu docente.</p></div></div>
+      <div id="galeria" class="rejilla"></div>
+    </section>
+  </main>
+  <footer><div class="ancho"><span id="lema">Un estudio para aprender haciendo.</span><button data-v="guia">Guía de producción <span data-i="esquina"></span></button></div></footer>
+</div>
+<div id="editor" hidden>
+  <header>
+    <button id="b-inicio" class="marca" aria-label="Volver al inicio" title="Volver al inicio"><span class="sello" data-i="orbita"></span><span class="nom">Nebulosa<em>studio</em></span></button>
+    <input id="nombre" aria-label="Nombre del proyecto" maxlength="80" autocomplete="off">
+    <select id="formato" aria-label="Formato del video"></select>
+    <span id="guardado" role="status"></span>
+    <button id="b-guion" class="b linea" title="Título, etapa y notas de producción"><span data-i="guion"></span>Guion</button>
+    <button id="b-copia" class="b linea">Guardar copia</button>
+    <button id="b-exportar" class="b primario"><span data-i="bajar"></span>Descargar video</button>
+  </header>
+  <nav id="tabs" role="tablist" aria-label="Herramientas"></nav>
+  <aside id="panel" aria-label="Herramienta abierta"></aside>
+  <section id="escenario"><canvas id="lienzo" width="1280" height="720" aria-label="Vista previa del video"></canvas><div id="vacio"></div></section>
+  <div id="transporte">
+    <button data-a="deshacer" class="b ico" aria-label="Deshacer" title="Deshacer (Ctrl+Z)"></button><button data-a="rehacer" class="b ico" aria-label="Rehacer" title="Rehacer (Ctrl+Y)"></button>
+    <button data-a="inicio" class="b ico" aria-label="Ir al comienzo" title="Ir al comienzo"></button><button data-a="play" id="b-play" class="b ico play" aria-label="Reproducir" title="Reproducir (barra espaciadora)"></button>
+    <output id="reloj"></output>
+    <span class="sel-acc"><button data-a="editar" class="b movil">Editar</button><button data-a="dividir" class="b" title="Dividir en el cursor (S)"><span class="pc" data-i="cortar"></span>Dividir</button><button data-a="duplicar" class="b" title="Duplicar (D)"><span class="pc" data-i="copiar"></span>Duplicar</button><button data-a="borrar" class="b" title="Eliminar (Supr)"><span class="pc" data-i="borrar"></span>Eliminar</button></span>
+    <label class="zoom">Zoom <input id="zoom" type="range" min="4" max="140" value="40"></label>
+  </div>
+  <section id="tiempo" aria-label="Línea de tiempo" tabindex="-1"><div id="pista"><div id="regla"></div><div id="limite"><span></span></div><div id="items"></div><div id="marca" hidden></div><div id="cursor"></div></div></section>
+</div>
+<dialog id="dlg" aria-labelledby="d-t"></dialog>
+<div id="aviso" role="status" aria-live="polite"></div>
+<input type="file" id="f-medios" accept="video/*,image/*,audio/*" multiple hidden>
+<input type="file" id="f-audio" accept="audio/*" multiple hidden>
+<input type="file" id="f-copia" accept=".nebulosa,.moviola" hidden>
+<script>/*LIB*/</script>
+<script>
+// Videos de ejemplo que publica el docente. Cada uno: título, formato (documental, videoblog, exposicion o videopoema) y enlace para ver.
+const GALERIA = [
+  // { titulo: 'Los oficios de mi barrio', formato: 'documental', enlace: 'https://drive.google.com/...' },
+];
+</script>
+<script>/*ICONOS*/</script>
+<script>/*ARTE*/</script>
+<script>/*AUDIO*/</script>
+<script>/*LETRAS*/</script>
+<script>/*RENDER*/</script>
+<script>/*CATALOGO*/</script>
+<script>/*APP*/</script>
+<script>/*BIBLIOTECA*/</script>
+<script>/*RECORTE*/</script>
+<script type="application/json" id="d-sonidos">/*SONIDOS*/</script>
+</body>
+</html>
