@@ -16,10 +16,11 @@ const FILTROS = [['', 'Original'], ['grayscale(1)', 'Blanco y negro'], ['sepia(.
 const MOVIMIENTOS = [['', 'Quieta'], ['acercar', 'Acercar lento'], ['alejar', 'Alejar lento'], ['derecha', 'Mover a la derecha'], ['izquierda', 'Mover a la izquierda']];
 
 // Posición de cada escena. Las transiciones superponen el final de una con el comienzo de la siguiente.
+const velDe = c => c.vel || 1; // velocidad de la escena
 function escenas(p) {
   let t = 0, ant = 0;
   return p.clips.map((c, i) => {
-    const d = c.out - c.in, ov = i && c.tr !== 'corte' ? Math.min(c.trD, d / 2, ant / 2) : 0;
+    const d = (c.out - c.in) / velDe(c), ov = i && c.tr !== 'corte' ? Math.min(c.trD, d / 2, ant / 2) : 0;
     const e = { c, i, d, ov, ini: t - ov, fin: t - ov + d }; t = e.fin; ant = d; return e;
   });
 }
@@ -28,6 +29,10 @@ const total = p => p.clips.length ? finEscenas(p) : Math.max(0, ...p.textos.map(
 
 function dibujarEscena(g, e, t, fuente) {
   const c = e.c;
+  if (c.rc && fuente?.w) { // solo la parte elegida de la imagen
+    const f = fuente, r = c.rc, libre = c.ajuste === 'completa';
+    fuente = { w: f.w * r.w, h: f.h * r.h, dibujar(g, x, y, w, h) { g.save(); if (libre) { g.beginPath(); g.rect(x, y, w, h); g.clip(); } f.dibujar(g, x - r.x * w / r.w, y - r.y * h / r.h, w / r.w, h / r.h); g.restore(); } };
+  }
   if (c.color) { g.fillStyle = c.color; g.fillRect(0, 0, W, H); return; }
   if (!fuente || !fuente.w) { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); return; }
   const poner = (modo, k = 1, dx = 0) => {
@@ -235,7 +240,7 @@ async function exportar(p, media, bufferDe, imagenDe, { escala = 1, avance, para
         if (!vivo) { if (t >= e.fin && lect.has(e.c.id)) { await lect.get(e.c.id).cerrar(); lect.delete(e.c.id); } continue; }
         if (!m) continue;
         if (m.tipo === 'imagen') fu.set(e.c.id, await imagenDe(m));
-        else { if (!lect.has(e.c.id)) lect.set(e.c.id, await lectorVideo(m, e.c.in)); fu.set(e.c.id, await lect.get(e.c.id).en(Math.min(e.c.in + t - e.ini, e.c.out))); }
+        else { if (!lect.has(e.c.id)) lect.set(e.c.id, await lectorVideo(m, e.c.in)); fu.set(e.c.id, await lect.get(e.c.id).en(Math.min(e.c.in + (t - e.ini) * velDe(e.c), e.c.out))); }
       }
       dibujar(g, p, t, fu); await vs.add(t, 1 / FPS);
       if (i % 10 === 0) { avance((i + 1) / N, 'Creando el video'); await new Promise(r => { const k = new MessageChannel(); k.port1.onmessage = r; k.port2.postMessage(0); }); }

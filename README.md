@@ -14,6 +14,8 @@ Descarga `nebulosa-studio.html` y ábrelo en Google Chrome. Incluye los sonidos 
 - Biblioteca de fuentes con tamaño, color, negrita, cursiva, contorno, sombra y 13 diseños (neón, destellos, reflejo, dorado y otros).
 - Vista previa en movimiento de animaciones, diseños y transiciones antes de aplicarlos.
 - Transiciones con velocidad ajustable.
+- Cámara lenta y rápida por escena (de 0,25× a 4×), sin alterar el tono de la voz.
+- Recortar y acercar la imagen de cada escena.
 - Cambio de voz: más aguda, más grave, robot, teléfono, eco o cueva.
 - Audios propios y grabación de voz.
 - Textos animados y créditos.
@@ -30,6 +32,8 @@ Descarga `nebulosa-studio.html` y ábrelo en Google Chrome. Incluye los sonidos 
 | `src/fuentes.js`, `src/disenos.js` | Fuentes, estilos y diseños de texto |
 | `src/previa.js` | Vista previa de animaciones y transiciones |
 | `src/voz.js` | Cambio de voz |
+| `src/ritmo.js` | Cámara lenta y rápida |
+| `src/encuadre.js` | Recortar y acercar |
 | `vendor/` | Sonidos, fuentes y la biblioteca Mediabunny |
 | `recursos/` | Origen y licencia de cada recurso |
 | `herramientas/` | Preparación de los sonidos |
