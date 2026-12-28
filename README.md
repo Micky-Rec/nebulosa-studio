@@ -16,6 +16,8 @@ Descarga `nebulosa-studio.html` y ábrelo en Google Chrome. Incluye los sonidos 
 - Transiciones con velocidad ajustable.
 - Cámara lenta y rápida por escena (de 0,25× a 4×), sin alterar el tono de la voz.
 - Recortar y acercar la imagen de cada escena.
+- Guion por escenas: qué se ve y qué se oye, unido a la línea de tiempo.
+- Lista de revisión: avisos automáticos y autoevaluación con criterios por formato. Se imprime o se guarda en PDF.
 - Cambio de voz: más aguda, más grave, robot, teléfono, eco o cueva.
 - Audios propios y grabación de voz.
 - Textos animados y créditos.
@@ -34,6 +36,8 @@ Descarga `nebulosa-studio.html` y ábrelo en Google Chrome. Incluye los sonidos 
 | `src/voz.js` | Cambio de voz |
 | `src/ritmo.js` | Cámara lenta y rápida |
 | `src/encuadre.js` | Recortar y acercar |
+| `src/guion.js` | Guion por escenas e impresión |
+| `src/revision.js` | Lista de revisión. Los criterios de cada formato están en `CRITERIOS` |
 | `vendor/` | Sonidos, fuentes y la biblioteca Mediabunny |
 | `recursos/` | Origen y licencia de cada recurso |
 | `herramientas/` | Preparación de los sonidos |

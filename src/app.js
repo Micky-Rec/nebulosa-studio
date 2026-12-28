@@ -271,7 +271,7 @@ async function grabar() {
 }
 
 // ---------- Paneles ----------
-const PEST = [['medios', 'Medios'], ['textos', 'Textos'], ['sonido', 'Sonido'], ['transiciones', 'Transición']];
+const PEST = [['guion', 'Guion'], ['medios', 'Medios'], ['textos', 'Textos'], ['sonido', 'Sonido'], ['transiciones', 'Transición']];
 $('#tabs').innerHTML = PEST.map(([k, n]) => `<button role="tab" data-p="${k}">${ico(k)}${n}</button>`).join('');
 const opts = (l, v) => l.map(([k, n]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${n}</option>`).join('');
 const cSel = (k, n, l, x) => `<label class="campo">${n}<select id="c-${k}" data-k="${k}">${opts(l, x[k])}</select></label>`;
@@ -421,10 +421,10 @@ const PLANTILLAS = {
   videopoema: ['Un poema que se cuenta con imagen, ritmo y sonido.', 'Versos:\nImágenes que sugieren:\nSonido y montaje:'],
 };
 const GUIA = [
-  ['Escribe el guion', 'Resume tu historia en una frase. Luego divide la acción en escenas y decide qué debe verse y oírse en cada una.'],
+  ['Escribe el guion', 'Resume tu historia en una frase. Luego divide la acción en escenas y decide qué debe verse y oírse en cada una, en la pestaña Guion.'],
   ['Prepara la grabación', 'Haz una lista de planos, elige las locaciones y prueba la luz y el sonido antes de grabar.'],
   ['Da forma a la edición', 'Ordena los clips, ajusta el ritmo y revisa el audio y los subtítulos antes de compartir tu video.'],
-  ['Descarga y respalda', 'Baja el video terminado. Si vas a seguir en otro computador, usa "Guardar copia" y ábrela allá.'],
+  ['Revisa, descarga y respalda', 'Pasa la lista de revisión de la pestaña Guion y corrige lo que falte. Luego baja el video terminado. Si vas a seguir en otro computador, usa "Guardar copia" y ábrela allá.'],
 ];
 const dosCifras = n => String(n).padStart(2, '0');
 const tarjeta = (k, n, t, sub, ab, extra = '') => `<article class="tarjeta">${ab[0]}<span class="mini">${miniatura(k)}<span class="num">P / ${n}</span></span><span class="pie"><span><b>${esc(t)}</b><small><span>${FORMATOS[k].n}</span>${sub}</small></span><span class="ir">${ico('salir')}</span></span>${ab[1]}${extra}</article>`;
@@ -489,6 +489,7 @@ async function desempaquetar(f) {
     if (x.dis && !Object.hasOwn(DISENOS, x.dis)) x.dis = ''; if (x.dC != null) x.dC = color(x.dC); if ('dI' in x) x.dI = lim(+x.dI || 0);
     for (const [k, a, b] of [['px', 20, 220], ['cG', 0, 16], ['sB', 0, 40], ['sD', 0, 30]]) if (k in x) x[k] = lim(+x[k] || 0, a, b);
   }
+  limpiarGuion(p);
   for (const c of p.clips) { // velocidad y recorte
     if ('vel' in c) { c.vel = lim(+c.vel || 1, .25, 4); if (c.vel === 1) delete c.vel; }
     if (c.rc) { const [w, h] = [c.rc.w, c.rc.h].map(v => lim(+v || 1, .02, 1)); c.rc = { x: lim(+c.rc.x || 0, 0, 1 - w), y: lim(+c.rc.y || 0, 0, 1 - h), w, h }; } else delete c.rc;
@@ -512,8 +513,8 @@ function confirmar(t, m, si, f) { dlg.innerHTML = `${cab(t)}<p>${m}</p><div clas
 let exp = null; dlg.addEventListener('cancel', ev => { if (exp) ev.preventDefault(); }); dlg.addEventListener('click', ev => { if (ev.target.closest('[data-cierra]')) dlg.close(); const b = ev.target.closest('[data-plantilla]'); if (b) VENTANA.nuevo(b.dataset.plantilla); });
 $('#b-exportar').onclick = () => {
   const T = total(P), max = F_().max; if (!T) return aviso('Agrega al menos una escena o un texto.'); if (T > max + .05) return aviso(`El video dura ${fmt(T)} y el máximo para ${F_().n.toLowerCase()} es ${fmt(max)}. Acorta ${Math.ceil(T - max)} segundos.`, 8000);
-  pausar(); dlg.innerHTML = `${cab('Descargar video')}<p>Dura ${fmt(T)}. Puede tardar varios minutos: deja esta pestaña abierta.</p><label class="campo">Calidad<select id="d-cal"><option value="1">Alta (720p)</option><option value="0.667">Liviana (480p), para equipos lentos</option></select></label><div class="fila"><button class="b primario" id="d-ok">Crear video</button><button class="b" id="d-no">Cancelar</button></div>`;
-  dlg.showModal(); $('#d-no').onclick = () => dlg.close(); $('#d-ok').onclick = () => crear(+$('#d-cal').value);
+  pausar(); dlg.innerHTML = `${cab('Descargar video')}<p>Dura ${fmt(T)}. Puede tardar varios minutos: deja esta pestaña abierta.</p>${resumenRevision()}<label class="campo">Calidad<select id="d-cal"><option value="1">Alta (720p)</option><option value="0.667">Liviana (480p), para equipos lentos</option></select></label><div class="fila"><button class="b primario" id="d-ok">Crear video</button><button class="b" id="d-no">Cancelar</button></div>`;
+  dlg.showModal(); $('#d-rev').onclick = abrirRevision; $('#d-no').onclick = () => dlg.close(); $('#d-ok').onclick = () => crear(+$('#d-cal').value);
 };
 async function crear(escala) {
   const e = exp = { parar: false }, t0 = Date.now(), p = structuredClone(P);

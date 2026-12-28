@@ -205,11 +205,11 @@ async function audioDeVideo(m, desde, hasta) {
   }
   return r;
 }
-async function mezclar(p, media, bufferDe) {
+async function mezclar(p, media, bufferDe, solo) { // solo: 'voz' o 'fondo', para medir cada parte
   const T = total(p), c = new OfflineAudioContext(2, Math.ceil(T * 48000), 48000), es = escenas(p), vs = voces(p, media);
   const lz = c.createDynamicsCompressor(); lz.threshold.value = -3; lz.ratio.value = 12; lz.knee.value = 3; lz.attack.value = .003; lz.connect(c.destination);
-  for (const s of p.sonidos) if (s.ini < T) programar(c, lz, await bufferDe(s), { ini: s.ini, fin: Math.min(T, finSonido(p, s)), off: s.off, bucle: s.bucle, reg: regionDe(s), vol: t => volumenSonido(p, s, t, vs) }, 0, 0);
-  for (const e of es) { const m = media.get(e.c.media); if (!m?.audio || !e.c.vol) continue; const b = await audioDeClip(m, e.c); if (b) programar(c, lz, b, { ini: e.ini, fin: e.fin, off: 0, bucle: false, vol: t => volumenEscena(es, e, t) }, 0, 0); }
+  for (const s of p.sonidos) if (s.ini < T && (!solo || (s.pista === 'voz') === (solo === 'voz'))) programar(c, lz, await bufferDe(s), { ini: s.ini, fin: Math.min(T, finSonido(p, s)), off: s.off, bucle: s.bucle, reg: regionDe(s), vol: t => volumenSonido(p, s, t, vs) }, 0, 0);
+  if (solo !== 'fondo') for (const e of es) { const m = media.get(e.c.media); if (!m?.audio || !e.c.vol) continue; const b = await audioDeClip(m, e.c); if (b) programar(c, lz, b, { ini: e.ini, fin: e.fin, off: 0, bucle: false, vol: t => volumenEscena(es, e, t) }, 0, 0); }
   return c.startRendering();
 }
 async function exportar(p, media, bufferDe, imagenDe, { escala = 1, avance, parar }) {
